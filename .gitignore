@@ -1,13 +1,30 @@
-# Byte-compiled / optimized / DLL files
+# ==============================================================================
+# Byte-compiled / Optimized / Binary Files
+# ==============================================================================
 __pycache__/
 *.py[cod]
 *$py.class
-
-# C extensions
 *.so
+*.pyd
+*.dll
+*.dylib
+*.exe
 
-# Distribution / packaging
+# ==============================================================================
+# Virtual Environments & Packages
+# ==============================================================================
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
 .Python
+
+# ==============================================================================
+# Packaging & Distribution
+# ==============================================================================
 build/
 develop-eggs/
 dist/
@@ -26,63 +43,92 @@ share/python-wheels/
 *.egg
 MANIFEST
 
-# PyInstaller
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
+# ==============================================================================
+# Testing, Coverage & Linters
+# ==============================================================================
+.pytest_cache/
+.coverage
+.coverage.*
 htmlcov/
 .tox/
 .nox/
-.coverage
-.coverage.*
-.cache
+.hypothesis/
 nosetests.xml
 coverage.xml
 *.cover
 *.py,cover
-.hypothesis/
-.pytest_cache/
 pytestdebug.log
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.ruff_cache/
 
-# Translations
-*.mo
-*.pot
+# ==============================================================================
+# Jupyter / IPython
+# ==============================================================================
+.ipynb_checkpoints/
+*-checkpoint.ipynb
 
-# Environments
-.env
-.venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
-
-# IDE & Editors
+# ==============================================================================
+# IDEs, Editors & Workspaces
+# ==============================================================================
 .idea/
+.vs/
+*.suo
+*.user
+*.userosct
+*.sln.docstates
 .vscode/*
 !.vscode/settings.json
 *.swp
 *.swo
 *~
+*.sublime-workspace
+*.sublime-project
 .spyderproject
 .spyproject
 .ropeproject
 
-# Operating System Files
+# ==============================================================================
+# PySide / Qt & GUI Compilers
+# ==============================================================================
+*.qmlc
+*.jsc
+
+# ==============================================================================
+# Operating System Artifacts
+# ==============================================================================
+# macOS
 .DS_Store
 .DS_Store?
 ._*
 .Spotlight-V100
 .Trashes
-ehthumbs.db
-Thumbs.db
-[Dd]esktop.ini
 
-# Logs & temporary files
+# Windows
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ==============================================================================
+# Logs, Profiling & Local Media Captures
+# ==============================================================================
 *.log
 *.tmp
+*.bak
+scratch/
+tmp/
+temp/
+*.prof
+*.pstats
+*.cprof
+
+# Local video recording dumps (prevent accidental check-ins of webcam recordings)
+recordings/
+dumps/
+*.mp4
+*.avi
+*.mkv
+*.webm
