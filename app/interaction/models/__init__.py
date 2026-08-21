@@ -1,0 +1,1 @@
+# OpenCV Zoo MediaPipe models
