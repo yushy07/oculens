@@ -1,21 +1,28 @@
-# Oculens 👁️✨
-
 <div align="center">
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.14-blue.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![OpenCV](https://img.shields.io/badge/OpenCV-4.8%2B-5C3EE8.svg?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
-[![PySide6](https://img.shields.io/badge/PySide6-Qt6-41CD52.svg?style=for-the-badge&logo=qt&logoColor=white)](https://www.qt.io/)
-[![MediaPipe](https://img.shields.io/badge/MediaPipe-ONNX-00C4B4.svg?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/mediapipe)
-[![Tests](https://img.shields.io/badge/tests-180%20passed-brightgreen.svg?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
-[![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=for-the-badge)](LICENSE)
+# 👁️✨ Oculens
+### Real-Time Computer Vision Desktop Laboratory & Spatial Interaction System
+
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%20%7C%203.14-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![OpenCV](https://img.shields.io/badge/OpenCV-4.8%2B-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
+[![PySide6](https://img.shields.io/badge/PySide6-Qt6-41CD52?style=for-the-badge&logo=qt&logoColor=white)](https://www.qt.io/)
+[![MediaPipe](https://img.shields.io/badge/MediaPipe-ONNX-00C4B4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/mediapipe)
+[![Tests](https://img.shields.io/badge/Tests-180%20Passed-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![License](https://img.shields.io/badge/License-Apache%202.0-F25022?style=for-the-badge)](LICENSE)
 
 <br />
 
-**Local-First Real-Time Computer Vision Desktop Application & Visual Laboratory**
+**See • Understand • Transform • Respond**
 
-*See → Understand → Transform → Respond*
+*A 100% offline, local-first spatial computing workbench powered by neural landmark tracking, homography perspective warping, and real-time visual synthesis.*
 
-[Key Features](#-key-features) • [Architecture](#-architecture--pipeline) • [Effect Catalog](#-20-effect-visual-catalog) • [Getting Started](#-getting-started) • [Shortcuts](#-controls--keyboard-shortcuts) • [Tests](#-testing--verification)
+<br />
+
+<img src="assets/images/hero_preview.jpg" alt="Oculens Vision Lab Preview" width="100%" style="border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,0.4);" />
+
+<br />
+
+[Features](#-key-features) • [Architecture](#-architecture--pipeline) • [Tech Stack](#-technology-stack) • [Effect Catalog](#-20-effect-visual-catalog) • [Getting Started](#-getting-started) • [Shortcuts](#-controls--keyboard-shortcuts) • [Testing](#-testing--verification)
 
 </div>
 
@@ -23,122 +30,111 @@
 
 ## 🌟 Overview
 
-**Oculens** is a high-performance, local-first computer-vision desktop laboratory and spatial interaction environment. It transforms a standard webcam feed into an intelligent, interactive reality engine by estimating 21-landmark hand poses, tracking movement dynamics, synthesizing virtual spatial portals, and rendering hardware-accelerated visual transformations in real time.
+**Oculens** is a high-performance computer vision desktop application and visual computing laboratory. Rather than applying generic screen-space shader filters, Oculens uses **real-time computer-vision scene understanding** to synthesize dynamic perspective portals, track fine-grained hand kinematics, compute multi-hand geometric transformations, and project holographic in-camera user interfaces.
 
-Built 100% offline with zero cloud dependencies, Oculens bridges raw computer vision algorithms with an intuitive PySide6 desktop laboratory.
+Operating strictly offline with zero external cloud dependencies, Oculens delivers sub-16ms latency pipelines designed for creators, computer-vision researchers, and interactive visual artists.
 
-```
-                    ┌────────────────────────────┐
-                    │    Live Video Hardware     │
-                    └─────────────┬──────────────┘
-                                  ▼
-                    ┌────────────────────────────┐
-                    │ Face & 21-Landmark Vision  │
-                    └─────────────┬──────────────┘
-                                  ▼
-                    ┌────────────────────────────┐
-                    │ Temporal Tracking & Motion │
-                    └─────────────┬──────────────┘
-                                  ▼
-                    ┌────────────────────────────┐
-                    │  Virtual Quads & Portals   │
-                    └─────────────┬──────────────┘
-                                  ▼
-                    ┌────────────────────────────┐
-                    │ In-Camera Gesture Controls │
-                    └─────────────┬──────────────┘
-                                  ▼
-                    ┌────────────────────────────┐
-                    │ 20-Effect Synthesis Engine │
-                    └─────────────┬──────────────┘
-                                  ▼
-                    ┌────────────────────────────┐
-                    │ Multi-Layer Spatial Canvas │
-                    └────────────────────────────┘
-```
+<div align="center">
+  <img src="assets/images/spatial_portal_demo.jpg" alt="Oculens Spatial Portal Interaction" width="92%" style="border-radius: 10px; margin: 16px 0;" />
+</div>
 
 ---
 
 ## 🚀 Key Features
 
-### 🖐️ Dual-Hand Spatial Tracking (Phases 1–3, 8)
-- **21-Landmark 3D Pose Estimation**: Fast ONNX palm detector and handpose estimator with landmark smoothing.
-- **Dynamic Pinch & Gesture Engine**: Multi-stage hysteresis-gated pinch detection (`RELEASED`, `POSSIBLE`, `PINCHING`).
-- **Virtual Geometry Solver**: Converts fingertip anchors into smooth `VirtualQuad` coordinate systems with angle unwrapping and perspective matrices.
-- **Two-Hand Transformations**: Real-time translation, pinch-to-scale ($[0.3\times, 3.5\times]$), and rotation with hand-crossing stabilization.
+### 🖐️ 21-Landmark Dual-Hand Spatial Tracking
+* **Neural Kinematics**: High-speed ONNX-accelerated palm detection and 21-point 3D landmark regression running locally at 60+ FPS.
+* **Temporal Stabilization**: Exponential moving average (EMA) smoothing and velocity tracking eliminate camera jitter while maintaining razor-sharp tactile response.
+* **Continuous Gesture Engine**: Multi-stage hysteresis-gated pinch recognition (`RELEASED` ➔ `POSSIBLE` ➔ `PINCHING`) prevents accidental activations.
+* **Dual-Hand Synthesis**: Dynamic left/right hand pairing, hand-crossing resolution, and geometric center-point calculation.
 
-### 🪟 Hand-Driven Spatial Portals (Phases 4–5, 10)
-- **Dynamic Perspective Warping**: Homography mapping that renders custom visual realities directly inside fingertip-bounded quads.
-- **Multi-Portal Coexistence**: Spawn, drag, resize, rotate, and freeze multiple concurrent spatial portals in a persistent 3D-layered world.
-- **Velocity Physics & Lifecycle**: Inertial motion, smooth entrance ramp-ups, and natural decay when hands exit the camera frame.
+### 🪟 Virtual Quads & Homography Spatial Portals
+* **Perspective Homography**: Mathematical 4-point perspective warp projection (`cv2.getPerspectiveTransform` + `cv2.warpPerspective`) mapping custom visual dimensions inside hand-formed portals.
+* **Multi-Portal Coexistence**: Spawn, drag, scale, rotate, and freeze multiple concurrent spatial portals within a 3D-layered world canvas.
+* **Physical Velocity & Deceleration**: Portals carry momentum, inertial gliding, edge damping, and smooth fade transitions when tracking is interrupted.
 
-### 🎮 In-Camera Gesture Interface (Phases 6–7)
-- **Radial Wheel Menu**: Floating circular menu attached to hand anchors for hands-free effect switching with dwell/pinch selection.
-- **Spatial Sliders**: In-camera holographic sliders that allow physical pinching and dragging to adjust live parameters with bi-directional UI synchronization.
+### 🎮 In-Camera Holographic UI
+* **Radial Wheel HUD**: Floating circular menu attached dynamically to hand anchors for hands-free, in-air effect switching via dwell and pinch gestures.
+* **Spatial Holographic Sliders**: Floating in-camera parameter controls that can be pinched and dragged in mid-air with instantaneous bi-directional desktop UI synchronization.
+* **Mutual Exclusion & Ownership**: Strict interaction arbitration ensures hands never trigger conflicting actions simultaneously.
 
-### ⚡ Vision-Driven Effects & Particle Dynamics (Phase 9)
-- **Particle System**: Recycled object-pool particle engine with emitter modes, life decay, and speed-driven turbulence.
-- **Motion-Reactive Energy Fields**: Radial distortion ripples, speed trails, and velocity-coupled luminescence.
-- **Adaptive Performance Quality**: Dynamically scales particle density and sampling resolutions to maintain 60 FPS.
-
----
-
-## 🎨 20-Effect Visual Catalog
-
-Oculens includes 20 specialized visual experiments across 4 distinct categories:
-
-| Category | Effect Name | Description | Key Parameters |
-|---|---|---|---|
-| **Full-Frame Classic** | `Original` | Unmodified camera baseline for performance benchmarking | — |
-| | `Grayscale` | Monochromatic luminance with blend factor | Intensity |
-| | `Edge` | Canny edge detector with neon overlay mode | Low/High Thresholds, Neon Mode |
-| | `Color Map` | Pseudocolor gradients (Inferno, Viridis, Ocean, Jet, etc.) | Colormap Index, Blend |
-| | `Region Effect` | Target-selective pixelation, inversion, or color pop | Effect Mode, Pixel Size |
-| | `Signature Effect` | Dynamic perspective grid with motion edge glow | Grid Density, Glow, Trails |
-| | `Hand Portal` | Single-hand perspective portal with edge bevel | Portal Scale, Opacity |
-| **Portal Effects** | `Original Portal` | Clean pass-through portal window inside video feed | Border Width, Opacity |
-| | `Grayscale Portal` | Localized black-and-white portal window | Contrast, Invert |
-| | `Color Map Portal` | Localized thermal / false-color portal window | Colormap, Blend |
-| | `Edge Portal` | Localized cybernetic wireframe portal window | Edge Threshold, Glow |
-| | `Signature Portal` | Holographic grid with motion trails inside portal | Grid Density, Glow, Speed Warp |
-| **Experimental Spatial** | `Portal Field` | Multi-portal energy grid with ambient spatial field | Field Intensity, Radius |
-| | `Particle Portal` | Kinetic particles orbiting and emitting from portal corners | Particle Count, Speed, Life |
-| | `Motion Portal` | Velocity-stretched portal trailing behind hand gestures | Trail Length, Decay Rate |
-| | `Gesture Field` | Ripple distortion waves propagating on pinch events | Ripple Frequency, Amplitude |
-| | `Spatial Warp` | Radial displacement and perspective lens distortion | Distortion Px, Wave Phase |
-| | `Vision Field` | Optical flow energy field coupling face and hand targets | Vector Density, Glow |
-| **Spatial Lab** | `Dual Portal` | Twin linked spatial portals with cross-portal streaming | Link Distance, Portal Blend |
-| | `Spatial Lab` | Full multi-object sandbox with menus, sliders, & quads | Sandbox Mode, Z-Order Mode |
+### ⚡ Vision-Driven Effects & Particle Dynamics
+* **Recycled Particle Pool Engine**: Zero-garbage-collection particle systems supporting directional emission, vortex orbits, life decay, and speed-coupled turbulence.
+* **Motion-Coupled Energy Fields**: Optical flow vectors, radial ripple displacements, velocity trails, and chromatic distortion.
+* **Adaptive Quality Scaling**: Real-time performance monitors dynamically scale particle density and grid resolutions to guarantee rock-solid frame rates.
 
 ---
 
 ## 🏛️ Architecture & Pipeline
 
-Oculens follows a strict decoupled, pipeline-driven architecture:
+Oculens is built with a strictly decoupled, multi-stage pipeline architecture separating capture, perception, spatial simulation, effect synthesis, and hardware-accelerated rendering.
+
+### End-to-End Pipeline Data Flow
+
+```mermaid
+flowchart TD
+    subgraph Capture ["1. Hardware Capture Layer"]
+        CAM[Camera Hardware / Virtual Stream] -->|Thread-Safe Buffer| CM[CameraManager]
+        CM -->|CameraFrame| FM[FrameManager]
+    end
+
+    subgraph Perception ["2. Neural Perception & Tracking Layer"]
+        FM --> FD[YuNet Face Detector]
+        FM --> HD[MediaPipe 21-Landmark Hand Detector]
+        FD --> TT[TargetTracker - EMA & Kalman]
+        HD --> GR[GestureRecognizer - Hysteresis Pinch]
+        FM --> MA[MotionAnalyzer - Optical Velocity]
+    end
+
+    subgraph Spatial ["3. Spatial Math & Interaction Lab"]
+        HD & GR --> GS[GeometrySolver - VirtualQuads]
+        GS --> TH[TwoHandSpatialController - Translation / Scale / Rotation]
+        TH --> SW[SpatialWorld - Multi-Object Scene Canvas]
+        SW --> VM[VirtualMenuController - Radial HUD]
+        SW --> SP[SpatialPanelController - In-Air Sliders]
+    end
+
+    subgraph Synthesis ["4. Visual Synthesis & Effect Engine"]
+        FM & SW & MA --> EE[EffectEngine - 20 Experiments]
+        EE --> FX_STD[Full-Frame Effects]
+        EE --> FX_PRT[Homography Portal Effects]
+        EE --> FX_EXP[Particle & Energy Fields]
+        EE --> FX_LAB[Spatial Sandbox Portals]
+    end
+
+    subgraph Rendering ["5. Compositing & Desktop UI Layer"]
+        FX_STD & FX_PRT & FX_EXP & FX_LAB --> RD[Renderer - Multi-Layer Compositor]
+        RD --> HUD[Technical Debug HUD & Telemetry Overlay]
+        HUD --> APP[PySide6 Desktop Application]
+    end
+```
+
+### Subsystem Responsibilities
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                             DESKTOP UI LAYER                                │
-│        MainWindow • CameraCanvas • ControlsPanel • StatusPanel • DebugHUD   │
+│       MainWindow  •  CameraCanvas  •  ControlsPanel  •  StatusPanel  • HUD  │
 └──────────────────────────────────────┬──────────────────────────────────────┘
-                                       │ Signals / Slots
+                                       │ Signals & Parameter Slots
 ┌──────────────────────────────────────▼──────────────────────────────────────┐
 │                            APPLICATION CONTROLLER                           │
-│        Lifecycle Management • Config Storage • Dynamic Parameter Bridge     │
+│       Lifecycle Management  •  JSON Configuration  •  Bi-Directional Bridge │
 └──────────────────────────────────────┬──────────────────────────────────────┘
-                                       │ Orchestrates
+                                       │ Drives (60 Hz Step Loop)
 ┌──────────────────────────────────────▼──────────────────────────────────────┐
 │                               VISION PIPELINE                               │
 │                                                                             │
-│   1. Capture Stage     ──▶ CameraManager (60 FPS Non-Blocking Buffer)       │
-│   2. Face Vision       ──▶ FaceDetectorYN (YuNet ONNX Face Tracker)         │
-│   3. Hand Vision       ──▶ MediaPipeHandDetector (21-Landmark ONNX)         │
-│   4. Gesture & Motion  ──▶ GestureRecognizer + MotionAnalyzer               │
-│   5. Spatial Geometry  ──▶ GeometrySolver + TwoHandSpatialController        │
-│   6. Spatial World     ──▶ SpatialWorld (Multi-Object & Portal Session)     │
-│   7. In-Camera UI      ──▶ VirtualMenuController + SpatialPanelController  │
-│   8. Effect Synthesis  ──▶ EffectEngine (20 Registered Experiments)         │
-│   9. Compositing       ──▶ Renderer (Layer Compositor & Debug HUD Overlay)  │
+│   1. Video Ingestion   ──▶ CameraManager (Threaded Non-Blocking Buffer)     │
+│   2. Face Tracking     ──▶ FaceDetectorYN (Lightweight YuNet ONNX)          │
+│   3. Hand Pose 3D      ──▶ MediaPipeHandDetector (21 Landmarks ONNX)        │
+│   4. Motion & Vectors  ──▶ MotionAnalyzer (Velocity & Motion Intensity)     │
+│   5. Spatial Geometry  ──▶ GeometrySolver (VirtualQuad Anchor Solvers)      │
+│   6. Dual-Hand Sync    ──▶ TwoHandSpatialController (Scale, Rot, Pinch)     │
+│   7. Spatial Lab World ──▶ SpatialWorld (Multi-Object Persistence & Hit)   │
+│   8. Holographic HUD   ──▶ VirtualMenu & SpatialControls Controllers        │
+│   9. Visual Synthesis  ──▶ EffectEngine (20 Registered Effect Plugins)      │
+│  10. Layer Compositing ──▶ Renderer (Alpha Blending, Mesh Grid & Telemetry) │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -146,44 +142,82 @@ Oculens follows a strict decoupled, pipeline-driven architecture:
 
 ## 🛠️ Technology Stack
 
-- **Language**: Python 3.11+ / Python 3.14
-- **Computer Vision**: OpenCV (`opencv-python >= 4.8.0`)
-- **Numerical Computing**: NumPy (`numpy >= 1.24.0`)
-- **Desktop GUI**: PySide6 / Qt6 (`PySide6 >= 6.5.0`)
-- **Testing**: pytest (`pytest >= 7.4.0`)
+| Layer | Technology | Version | Purpose |
+|---|---|---|---|
+| **Core Runtime** | **Python** | `3.11+ / 3.14` | High-level orchestration, state management, and math |
+| **Computer Vision** | **OpenCV** (`opencv-python`) | `4.8+` | Image processing, video capture, homography transforms, color grading |
+| **Neural Inference** | **OpenCV DNN / ONNX** | `4.8+` | Real-time execution of YuNet face & MediaPipe handpose models |
+| **Numerical Math** | **NumPy** | `1.24+` | Tensor arithmetic, geometry coordinates, matrix transforms, particle arrays |
+| **Desktop GUI** | **PySide6 (Qt6)** | `6.5+` | Multi-panel desktop UI, hardware-rendered canvas, status telemetry |
+| **Test Framework** | **pytest** | `7.4+` | Deterministic algorithmic, mathematical, integration & UI test suite |
+
+### Key Architectural Patterns
+* **Local-First & Zero Telemetry**: 100% self-contained inference without cloud roundtrips or privacy compromises.
+* **Component-Based Effect Engine**: Strict `BaseEffect` and `EffectContext` contracts enabling hot-swappable visual experiments.
+* **Double-Buffered State Isolation**: Decoupled `RuntimeState` preventing UI thread stalls during intensive computer vision steps.
+* **Object-Pooled Particle Arrays**: Pre-allocated memory blocks eliminating Python runtime garbage collection pauses.
+
+---
+
+## 🎨 20-Effect Visual Catalog
+
+Oculens features 20 distinct real-time visual experiments grouped across 4 core modalities:
+
+| Modality | Effect Name | Description | Key Parameters |
+|---|---|---|---|
+| **Full-Frame Classic** | `Original` | Unaltered camera baseline for system latency benchmarking | — |
+| | `Grayscale` | Monochromatic luminance conversion with adjustable blend factor | Intensity Blend |
+| | `Edge` | Canny edge extraction with cybernetic neon luminance mode | Low/High Threshold, Neon Glow |
+| | `Color Map` | 7 algorithmic pseudocolor gradients (*Inferno, Viridis, Ocean, Jet...*) | Colormap Index, Blend Factor |
+| | `Region Effect` | Selective target-bounded pixelation, inversion, or color isolation | Mode, Pixel Size, Highlight |
+| | `Signature Effect` | Dynamic perspective grid with motion-reactive glowing edge trails | Grid Density, Glow, Trails |
+| | `Hand Portal` | Single-hand geometric perspective window with edge beveling | Portal Scale, Opacity |
+| **Portal Effects** | `Original Portal` | Clean pass-through viewing window inside active video stream | Border Width, Alpha Opacity |
+| | `Grayscale Portal` | Localized black-and-white visual portal window | Contrast, Invert Mode |
+| | `Color Map Portal` | Localized thermal and false-color spatial portal window | Colormap Selector, Alpha Blend |
+| | `Edge Portal` | Localized cybernetic wireframe matrix portal | Edge Threshold, Edge Glow |
+| | `Signature Portal` | Holographic warped perspective grid operating inside fingertip quad | Grid Scale, Glow, Warp Factor |
+| **Experimental Spatial** | `Portal Field` | Multi-portal energy grid with ambient spatial field distortions | Field Intensity, Influence Radius |
+| | `Particle Portal` | Kinetic particles emitting from hand anchors and orbiting portals | Particle Count, Speed, Life |
+| | `Motion Portal` | Velocity-stretched portal trailing behind dynamic hand gestures | Trail Length, Decay Rate |
+| | `Gesture Field` | Ripple distortion waves propagating on fingertip pinch events | Ripple Frequency, Amplitude |
+| | `Spatial Warp` | Radial displacement and perspective lens distortion inside quads | Distortion Px, Wave Phase |
+| | `Vision Field` | Optical flow energy field dynamically coupling face & hand targets | Vector Density, Field Glow |
+| **Spatial Lab** | `Dual Portal` | Twin linked spatial portals streaming warped feeds between hands | Link Distance, Portal Blend |
+| | `Spatial Lab` | Full multi-object sandbox with menus, sliders, portals & quads | Sandbox Mode, Z-Order Mode |
 
 ---
 
 ## 📦 Getting Started
 
 ### Prerequisites
-- Python 3.11 or higher
-- A standard USB or integrated webcam
+* **Python 3.11** or higher (fully verified on Python 3.14)
+* A standard USB webcam or integrated camera
 
 ### 1. Installation
 
 ```bash
-# Clone the repository
-git clone https://github.com/ayushkant/oculens.git
+# 1. Clone repository
+git clone https://github.com/yushy07/oculens.git
 cd oculens
 
-# Install dependencies
+# 2. Install dependencies
 pip install -r requirements.txt
 ```
 
 ### 2. Launching Oculens
 
 ```bash
-# Run the desktop application
+# Launch standard application
 python main.py
 
-# Launch with Debug HUD overlay active
+# Launch with Technical Debug HUD overlay enabled
 python main.py --debug
 
-# Launch with custom configuration
+# Launch with custom configuration file
 python main.py --config config/default_config.json
 
-# Verbose logging
+# Launch with verbose logging
 python main.py -v
 ```
 
@@ -191,9 +225,9 @@ python main.py -v
 
 ## ⌨️ Controls & Keyboard Shortcuts
 
-| Key | Action |
+| Shortcut | Description |
 |---|---|
-| <kbd>Space</kbd> | Toggle Camera Play / Pause |
+| <kbd>Space</kbd> | Toggle Camera Stream Start / Stop |
 | <kbd>D</kbd> | Toggle Technical Debug Overlay HUD |
 | <kbd>R</kbd> | Reset Active Effect Parameters to Default |
 | <kbd>1</kbd> | Switch to **Original** |
@@ -214,24 +248,24 @@ python main.py -v
 ```text
 oculens/
 ├── app/
-│   ├── camera/              # Video capture, device discovery & frame buffers
+│   ├── camera/              # Video capture hardware management & frame ring buffers
 │   ├── core/                # ApplicationController, AppConfig & VisionPipeline
-│   ├── effects/             # 20 visual effects, particle pool & spatial warp
-│   ├── interaction/         # 21 landmarks, gestures, quads, sliders & wheel menu
+│   ├── effects/             # 20 visual effects, particle pools & spatial warp engine
+│   ├── interaction/         # 21 landmarks, gestures, quads, sliders & radial wheel
 │   │   └── models/          # MediaPipe palm & handpose pre/post-processors
 │   ├── rendering/           # Layer compositor, HUD overlays & QImage conversion
 │   ├── spatial/             # SpatialWorld, SpatialPortal, hit testing & persistence
 │   ├── ui/                  # PySide6 desktop interface, preview canvas & panels
 │   └── vision/              # Face detector (YuNet), Kalman tracker & motion analyzer
 ├── assets/
-│   └── models/              # ONNX neural network weights (face, palm, handpose)
+│   ├── images/              # Designer screenshots & documentation illustrations
+│   └── models/              # Neural weights (face_detection, palm_det, handpose)
 ├── config/
-│   └── default_config.json  # Serialized application defaults
-├── context/                 # System documentation & phase blueprints
-├── tests/                   # 180 comprehensive unit, integration & UI tests
+│   └── default_config.json  # Serialized application presets & parameters
+├── tests/                   # 180 automated unit, integration & UI test suites
 ├── main.py                  # CLI and desktop entry point
-├── pyproject.toml           # Python packaging configuration
-├── requirements.txt         # Pinned runtime dependencies
+├── pyproject.toml           # Packaging metadata & pytest configuration
+├── requirements.txt         # Production dependency list
 ├── LICENSE                  # Apache 2.0 License
 └── README.md                # Project documentation
 ```
@@ -240,26 +274,27 @@ oculens/
 
 ## 🧪 Testing & Verification
 
-Oculens includes a complete automated test suite covering algorithms, geometry math, state machines, gesture transitions, effect engines, and offscreen UI controllers.
+Oculens includes a complete automated test suite verifying mathematical solvers, temporal smoothing, homography mappings, state machines, gesture transitions, effect engines, and offscreen UI controllers.
 
 ```bash
-# Run the complete test suite (180 tests)
+# Run the entire test suite (180 tests)
 pytest
 
-# Run tests with verbose output
+# Run tests with verbose breakdown
 pytest -v
 
-# Run a specific subsystem test
+# Run targeted subsystem test suites
 pytest tests/test_spatial_world_phase10.py
 pytest tests/test_two_hand_spatial_phase8.py
 pytest tests/test_gestures_phase2.py
+pytest tests/test_portal_effect_engine_phase5.py
 ```
 
 ---
 
 ## 📄 License
 
-This project is licensed under the **Apache License 2.0**. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the **Apache License 2.0**. See the [LICENSE](LICENSE) file for complete details.
 
 ```
 Copyright 2026 Ayush Kant
@@ -274,5 +309,5 @@ You may obtain a copy of the License at
 ---
 
 <div align="center">
-  <b>Oculens</b> — Crafted with passion by <b>Ayush Kant</b> (2026)
+  <sub>Engineered with precision by <b>Ayush Kant</b> • 2026</sub>
 </div>
