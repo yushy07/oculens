@@ -18,10 +18,6 @@
 
 <br />
 
-<img src="assets/images/hero_preview.jpg" alt="Oculens Vision Lab Preview" width="100%" style="border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,0.4);" />
-
-<br />
-
 [Features](#-key-features) • [Architecture](#-architecture--pipeline) • [Tech Stack](#-technology-stack) • [Effect Catalog](#-20-effect-visual-catalog) • [Getting Started](#-getting-started) • [Shortcuts](#-controls--keyboard-shortcuts) • [Testing](#-testing--verification)
 
 </div>
@@ -33,10 +29,6 @@
 **Oculens** is a high-performance computer vision desktop application and visual computing laboratory. Rather than applying generic screen-space shader filters, Oculens uses **real-time computer-vision scene understanding** to synthesize dynamic perspective portals, track fine-grained hand kinematics, compute multi-hand geometric transformations, and project holographic in-camera user interfaces.
 
 Operating strictly offline with zero external cloud dependencies, Oculens delivers sub-16ms latency pipelines designed for creators, computer-vision researchers, and interactive visual artists.
-
-<div align="center">
-  <img src="assets/images/spatial_portal_demo.jpg" alt="Oculens Spatial Portal Interaction" width="92%" style="border-radius: 10px; margin: 16px 0;" />
-</div>
 
 ---
 
