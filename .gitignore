@@ -78,8 +78,7 @@ dmypy.json
 *.user
 *.userosct
 *.sln.docstates
-.vscode/*
-!.vscode/settings.json
+.vscode/
 *.swp
 *.swo
 *~
