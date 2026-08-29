@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from app.interaction.landmarks import HandObservation, Landmark
 from app.interaction.interaction_state import GestureState
@@ -33,6 +33,7 @@ class GestureData:
     normalized_pinch_distance: Optional[float] = None
     pinch_amount: float = 0.0  # Continuous 0.0 (wide open) to 1.0 (firmly pinched)
     events: List[GestureEvent] = field(default_factory=list)
+    pinch_started_hands: List[Tuple[int, str]] = field(default_factory=list)
     timestamp: float = 0.0
 
 
@@ -60,6 +61,8 @@ class GestureRecognizer:
         self._last_action_time: float = -1.0
         self._candidate_frames: int = 0
         self._active_hand_id: Optional[int] = None
+        self._per_hand_pinched: Dict[int, bool] = {}
+        self._per_hand_candidate_frames: Dict[int, int] = {}
 
     @property
     def current_state(self) -> GestureState:
@@ -76,6 +79,56 @@ class GestureRecognizer:
         self._last_action_time = -1.0
         self._candidate_frames = 0
         self._active_hand_id = None
+        self._per_hand_pinched.clear()
+        self._per_hand_candidate_frames.clear()
+
+    def _update_per_hand_pinches(self, hands: List[HandObservation]) -> List[Tuple[int, str]]:
+        """Return one-shot pinch starts independently for every visible hand."""
+        started: List[Tuple[int, str]] = []
+        visible_ids = {hand.id for hand in hands}
+
+        for hand in hands:
+            pts = hand.landmarks.points
+            normalized = self._closest_fingertip_distance(hand)
+            if normalized is None:
+                continue
+            is_pinched = self._per_hand_pinched.get(hand.id, False)
+
+            if is_pinched:
+                if normalized >= self.pinch_release_threshold:
+                    self._per_hand_pinched[hand.id] = False
+                    self._per_hand_candidate_frames[hand.id] = 0
+            elif normalized <= self.pinch_enter_threshold:
+                candidate_frames = self._per_hand_candidate_frames.get(hand.id, 0) + 1
+                self._per_hand_candidate_frames[hand.id] = candidate_frames
+                if candidate_frames >= self.debounce_frames:
+                    self._per_hand_pinched[hand.id] = True
+                    self._per_hand_candidate_frames[hand.id] = 0
+                    started.append((hand.id, hand.handedness or "Unknown"))
+            else:
+                self._per_hand_candidate_frames[hand.id] = 0
+
+        for hand_id in list(self._per_hand_pinched):
+            if hand_id not in visible_ids:
+                self._per_hand_pinched.pop(hand_id, None)
+                self._per_hand_candidate_frames.pop(hand_id, None)
+
+        return started
+
+    def _closest_fingertip_distance(self, hand: HandObservation) -> Optional[float]:
+        """Return the closest normalized distance between any two fingertips."""
+        pts = hand.landmarks.points
+        fingertip_indices = (4, 8, 12, 16, 20)
+        if len(pts) <= fingertip_indices[-1]:
+            return None
+
+        closest = min(
+            math.hypot(pts[first].x - pts[second].x, pts[first].y - pts[second].y)
+            * (1.35 if first != 4 else 1.0)
+            for pair_index, first in enumerate(fingertip_indices)
+            for second in fingertip_indices[pair_index + 1:]
+        )
+        return closest / max(1e-4, self._calculate_hand_scale(hand))
 
     def _calculate_hand_scale(self, obs: HandObservation) -> float:
         """
@@ -147,6 +200,8 @@ class GestureRecognizer:
             self._current_state = GestureState.NONE
             self._candidate_frames = 0
             self._active_hand_id = None
+            self._per_hand_pinched.clear()
+            self._per_hand_candidate_frames.clear()
 
             return GestureData(
                 active_gesture=GestureState.NONE,
@@ -160,6 +215,8 @@ class GestureRecognizer:
                 events=events,
                 timestamp=timestamp,
             )
+
+        pinch_started_hands = self._update_per_hand_pinches(hands)
 
         # 1. Select active hand (maintain continuity if active hand still present)
         active_obs: Optional[HandObservation] = None
@@ -176,7 +233,9 @@ class GestureRecognizer:
 
         confidence = active_obs.confidence
 
-        # 2. Calculate Thumb-to-Index pinch metrics
+        # 2. Keep the legacy interaction state machine thumb-to-index based.
+        # The showcase carousel independently accepts any fingertip pair via
+        # _update_per_hand_pinches above.
         pts = active_obs.landmarks.points
         pinch_dist = None
         norm_pinch_dist = None
@@ -246,5 +305,6 @@ class GestureRecognizer:
             normalized_pinch_distance=norm_pinch_dist,
             pinch_amount=pinch_amount,
             events=events,
+            pinch_started_hands=pinch_started_hands,
             timestamp=timestamp,
         )

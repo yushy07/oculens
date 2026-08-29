@@ -78,9 +78,19 @@ class CameraManager:
                 return False
 
             # Configure resolution and FPS
+            # MJPG is commonly required for 720p/60 capture on Windows webcams;
+            # unsupported properties are safely ignored by OpenCV backends.
+            if hasattr(cv2, "VideoWriter_fourcc"):
+                self._cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+            self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.requested_width)
             self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.requested_height)
             self._cap.set(cv2.CAP_PROP_FPS, self.target_fps)
+            # This camera's automatic low-light exposure drops capture to
+            # 15 FPS even while reporting 60. A 1/30-ish exposure restores
+            # the device's measured 30 FPS ceiling on DirectShow.
+            if backend == cv2.CAP_DSHOW and self.target_fps >= 30 and hasattr(cv2, "CAP_PROP_EXPOSURE"):
+                self._cap.set(cv2.CAP_PROP_EXPOSURE, -5)
 
             # Test frame read
             ret, frame = self._cap.read()

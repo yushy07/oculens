@@ -9,6 +9,7 @@ geometric laboratory borders, and subtle glow.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import List, Optional
 
 import cv2
@@ -32,6 +33,7 @@ class PortalAdapterEffect(BaseEffect):
     """
 
     COLOR_PALETTES = {
+        "Neutral": {"border": (245, 245, 245), "glow": (210, 210, 210), "corner": (255, 255, 255)},
         "Cyan Glow": {"border": (0, 210, 255), "glow": (0, 160, 255), "corner": (0, 255, 255)},
         "Amber Lab": {"border": (0, 180, 255), "glow": (0, 120, 255), "corner": (0, 220, 255)},
         "Emerald HUD": {"border": (0, 240, 120), "glow": (0, 180, 80), "corner": (100, 255, 160)},
@@ -42,6 +44,8 @@ class PortalAdapterEffect(BaseEffect):
         self._name = name
         self._description = description
         self.delegate = delegate
+        self.show_corner_indicators = True
+        self.process_source_crop = False
 
     @property
     def name(self) -> str:
@@ -133,7 +137,7 @@ class PortalAdapterEffect(BaseEffect):
             out = cv2.addWeighted(out, 1.0 - border_alpha, border_layer, border_alpha, 0)
 
         # 3. Corner bracket indicators at P0, P1, P2, P3
-        for i in range(4):
+        for i in range(4) if self.show_corner_indicators else []:
             curr_pt = pts[i]
             prev_pt = pts[(i - 1) % 4]
             next_pt = pts[(i + 1) % 4]
@@ -185,19 +189,11 @@ class PortalAdapterEffect(BaseEffect):
 
         palette = self.COLOR_PALETTES.get(border_style, self.COLOR_PALETTES["Cyan Glow"])
 
-        # 1. Execute delegate visual effect on the input frame
-        try:
-            delegate_res = self.delegate.process(context)
-            processed_source = delegate_res.image
-        except Exception as e:
-            logger.exception(f"Delegate effect '{self.delegate.name}' failed in portal: {e}")
-            processed_source = frame
-
-        # 2. Get destination quad points in pixel coordinates
+        # 1. Get destination quad points in pixel coordinates
         quad = geometry.quad
         dst_pts = quad.as_pixel_coords(fw, fh).astype(np.float32)
 
-        # 3. Derive source crop rectangle in pixel coordinates
+        # 2. Derive source crop rectangle in pixel coordinates
         src_cx = fw * 0.5
         src_cy = fh * 0.5
         src_w = max(40.0, min(float(fw), fw * geometry.width * zoom_factor))
@@ -213,13 +209,108 @@ class PortalAdapterEffect(BaseEffect):
 
         src_pts = np.array([src_p0, src_p1, src_p2, src_p3], dtype=np.float32)
 
-        # 4. Compute perspective transformation matrix
+        # Showcase filters only need the source crop, avoiding full-frame
+        # processing before the perspective warp.
+        processed_source = frame
+        if self.process_source_crop:
+            padding = feather_radius + 3
+            crop_x0 = max(0, int(np.floor(dst_pts[:, 0].min())) - padding)
+            crop_y0 = max(0, int(np.floor(dst_pts[:, 1].min())) - padding)
+            crop_x1 = min(fw, int(np.ceil(dst_pts[:, 0].max())) + padding + 1)
+            crop_y1 = min(fh, int(np.ceil(dst_pts[:, 1].max())) + padding + 1)
+            source_crop = frame[crop_y0:crop_y1, crop_x0:crop_x1]
+            local_h, local_w = source_crop.shape[:2]
+            src_pts = np.array(
+                [(0, 0), (local_w - 1, 0), (local_w - 1, local_h - 1), (0, local_h - 1)],
+                dtype=np.float32,
+            )
+            local_target = context.target
+            if local_target is not None:
+                target_x, target_y, target_w, target_h = local_target.bounds
+                center_x, center_y = local_target.center
+                local_target = replace(
+                    local_target,
+                    bounds=(target_x - crop_x0, target_y - crop_y0, target_w, target_h),
+                    center=(center_x - crop_x0, center_y - crop_y0),
+                    normalized_bounds=(
+                        (target_x - crop_x0) / max(1.0, local_w),
+                        (target_y - crop_y0) / max(1.0, local_h),
+                        target_w / max(1.0, local_w),
+                        target_h / max(1.0, local_h),
+                    ),
+                    normalized_center=(
+                        (center_x - crop_x0) / max(1.0, local_w),
+                        (center_y - crop_y0) / max(1.0, local_h),
+                    ),
+                    face_landmarks=tuple(
+                        (point_x - crop_x0, point_y - crop_y0)
+                        for point_x, point_y in local_target.face_landmarks
+                    ),
+                    face_mesh_points=tuple(
+                        (point_x - crop_x0, point_y - crop_y0)
+                        for point_x, point_y in local_target.face_mesh_points
+                    ),
+                )
+            delegate_context = replace(context, frame=source_crop, target=local_target)
+        else:
+            source_crop = frame
+            delegate_context = context
+
+        try:
+            delegate_res = self.delegate.process(delegate_context)
+            processed_source = delegate_res.image
+        except Exception as e:
+            logger.exception(f"Delegate effect '{self.delegate.name}' failed in portal: {e}")
+            processed_source = source_crop
+
+        if self.process_source_crop:
+            # Warp and composite only the portal's destination bounds.
+            padding = feather_radius + 3
+            roi_x0 = max(0, int(np.floor(dst_pts[:, 0].min())) - padding)
+            roi_y0 = max(0, int(np.floor(dst_pts[:, 1].min())) - padding)
+            roi_x1 = min(fw, int(np.ceil(dst_pts[:, 0].max())) + padding + 1)
+            roi_y1 = min(fh, int(np.ceil(dst_pts[:, 1].max())) + padding + 1)
+            roi_w = roi_x1 - roi_x0
+            roi_h = roi_y1 - roi_y0
+            if roi_w <= 1 or roi_h <= 1:
+                return FrameResult(image=frame, metadata={"portal_active": False, "opacity": 0.0})
+
+            local_dst = dst_pts - np.array([roi_x0, roi_y0], dtype=np.float32)
+            # The reference experience filters the live pixels already under
+            # the hand frame. Keeping them upright avoids rotating/flipping a
+            # reprojected center crop when the hands change sides.
+            warped_roi = processed_source
+            mask = np.zeros((roi_h, roi_w), dtype=np.float32)
+            cv2.fillConvexPoly(mask, local_dst.astype(np.int32), 1.0)
+            if feather_radius > 0:
+                ksize = feather_radius * 2 + 1
+                mask = cv2.GaussianBlur(mask, (ksize, ksize), 0)
+
+            out = frame.copy()
+            base_roi = out[roi_y0:roi_y1, roi_x0:roi_x1].astype(np.float32)
+            alpha = (mask * opacity)[:, :, None]
+            blended_roi = base_roi * (1.0 - alpha) + warped_roi.astype(np.float32) * alpha
+            out[roi_y0:roi_y1, roi_x0:roi_x1] = np.clip(blended_roi, 0, 255).astype(np.uint8)
+            out = self._render_portal_boundary_and_glow(out, dst_pts, palette, glow_intensity, opacity)
+            return FrameResult(
+                image=out,
+                metadata={
+                    "portal_active": True,
+                    "portal_effect": self._name,
+                    "opacity": opacity,
+                    "center": geometry.center,
+                    "rotation_deg": geometry.rotation_deg,
+                    "scale": geometry.scale,
+                },
+            )
+
+        # 3. Compute perspective transformation matrix for legacy portal effects.
         try:
             M = cv2.getPerspectiveTransform(src_pts, dst_pts)
         except Exception:
             return FrameResult(image=frame, metadata={"error": "Perspective transform failed"})
 
-        # 5. Warp processed source into destination perspective space
+        # 4. Warp processed source into destination perspective space
         warped = cv2.warpPerspective(
             processed_source,
             M,
@@ -228,7 +319,7 @@ class PortalAdapterEffect(BaseEffect):
             borderMode=cv2.BORDER_REFLECT_101,
         )
 
-        # 6. Build polygon mask with optional edge feathering
+        # 5. Build polygon mask with optional edge feathering
         mask = np.zeros((fh, fw), dtype=np.float32)
         cv2.fillConvexPoly(mask, dst_pts.astype(np.int32), 1.0)
 
@@ -236,14 +327,14 @@ class PortalAdapterEffect(BaseEffect):
             ksize = feather_radius * 2 + 1
             mask = cv2.GaussianBlur(mask, (ksize, ksize), 0)
 
-        # 7. Alpha composite warped portal content into base frame
+        # 6. Alpha composite warped portal content into base frame
         mask_3d = (mask * opacity)[:, :, None]
         base_float = frame.astype(np.float32)
         warped_float = warped.astype(np.float32)
         blended = base_float * (1.0 - mask_3d) + warped_float * mask_3d
         out = np.clip(blended, 0, 255).astype(np.uint8)
 
-        # 8. Render geometric border, glow, and corner indicators
+        # 7. Render geometric border, glow, and corner indicators
         out = self._render_portal_boundary_and_glow(out, dst_pts, palette, glow_intensity, opacity)
 
         return FrameResult(

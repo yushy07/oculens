@@ -55,6 +55,8 @@ class Renderer:
         interaction_context: Optional[Any] = None,
         measured_fps: float = 0.0,
         spatial_world: Optional[Any] = None,
+        showcase_effect_name: Optional[str] = None,
+        showcase_message: Optional[str] = None,
     ) -> np.ndarray:
         """
         Draws in-camera virtual menu, spatial world objects, and optional debug overlays.
@@ -74,6 +76,12 @@ class Renderer:
         # Always draw virtual menu if active (part of interactive experience in both clean & debug modes)
         if interaction_state is not None and interaction_state.menu_data is not None and interaction_state.menu_data.opacity > 0.01:
             self._draw_virtual_menu(out, interaction_state.menu_data, interaction_state.pointer_position, fw, fh)
+
+        if debug_config.enabled and scene_state.target is not None and scene_state.target.face_mesh_points:
+            self._draw_face_mesh(out, scene_state.target, portal_state, fw, fh)
+
+        if showcase_effect_name is not None:
+            self._draw_showcase_overlay(out, showcase_effect_name, showcase_message, fw, fh)
 
         if not debug_config.enabled:
             return out
@@ -177,6 +185,69 @@ class Renderer:
                 )
 
         return out
+
+    def _draw_face_mesh(
+        self,
+        out: np.ndarray,
+        target: Any,
+        portal_state: Optional[PortalState],
+        fw: int,
+        fh: int,
+    ) -> None:
+        """Render a restrained polygon surface over the tracked face."""
+        points = np.asarray(target.face_mesh_points, dtype=np.int32)
+        polygons = target.face_mesh_polygons
+        if len(points) < 15 or not polygons:
+            return
+
+        mesh_layer = out.copy()
+        for index, polygon in enumerate(polygons):
+            triangle = points[list(polygon)]
+            fill_value = 205 if index % 2 == 0 else 145
+            cv2.fillConvexPoly(mesh_layer, triangle, (fill_value, fill_value, fill_value), cv2.LINE_AA)
+            cv2.polylines(mesh_layer, [triangle], True, (245, 245, 245), 1, cv2.LINE_AA)
+
+        # Limit the overlay to the inferred face silhouette, and to the hand
+        # portal as well when one is active.
+        alpha_mask = np.zeros((fh, fw), dtype=np.float32)
+        cv2.fillConvexPoly(alpha_mask, points[:10], 0.26)
+        if portal_state is not None and portal_state.active and portal_state.geometry is not None:
+            portal_mask = np.zeros((fh, fw), dtype=np.float32)
+            portal_points = portal_state.geometry.quad.as_pixel_coords(fw, fh).astype(np.int32)
+            cv2.fillConvexPoly(portal_mask, portal_points, 1.0)
+            alpha_mask *= portal_mask
+
+        if target.tracking_state == TrackingState.UNCERTAIN:
+            alpha_mask *= 0.55
+        alpha = alpha_mask[:, :, None]
+        blended = out.astype(np.float32) * (1.0 - alpha) + mesh_layer.astype(np.float32) * alpha
+        out[:] = np.clip(blended, 0, 255).astype(np.uint8)
+
+    def _draw_showcase_overlay(
+        self,
+        out: np.ndarray,
+        effect_name: str,
+        message: Optional[str],
+        fw: int,
+        fh: int,
+    ) -> None:
+        """Draw the minimal filter label and gesture guidance into the camera feed."""
+        display_name = effect_name.removeprefix("Portal ").upper()
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        cv2.putText(out, display_name, (24, fh - 28), font, 0.62, (245, 245, 245), 1, cv2.LINE_AA)
+        hint = "PINCH LEFT  PREVIOUS     PINCH RIGHT  NEXT"
+        (hint_w, _), _ = cv2.getTextSize(hint, font, 0.38, 1)
+        cv2.putText(out, hint, (max(24, fw - hint_w - 24), fh - 28), font, 0.38, (190, 190, 190), 1, cv2.LINE_AA)
+
+        if message:
+            label = message.upper()
+            (text_w, text_h), _ = cv2.getTextSize(label, font, 0.78, 2)
+            x = max(12, (fw - text_w) // 2)
+            y = max(text_h + 16, int(fh * 0.13))
+            overlay = out.copy()
+            cv2.rectangle(overlay, (x - 16, y - text_h - 12), (x + text_w + 16, y + 12), (12, 12, 12), -1)
+            cv2.addWeighted(overlay, 0.72, out, 0.28, 0, out)
+            cv2.putText(out, label, (x, y), font, 0.78, (250, 250, 250), 2, cv2.LINE_AA)
 
     def _draw_hand_debug(
         self,

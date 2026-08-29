@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import logging
 import math
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -46,6 +48,53 @@ class NullHandDetector(BaseHandDetector):
 
     def detect(self, frame: np.ndarray, timestamp: float = 0.0) -> List[HandObservation]:
         return []
+
+
+class AsyncHandDetector(BaseHandDetector):
+    """Non-blocking latest-frame wrapper around an expensive hand detector."""
+
+    def __init__(self, detector: BaseHandDetector, max_inference_fps: float = 30.0) -> None:
+        self.detector = detector
+        self.min_submit_interval = 1.0 / max(1.0, max_inference_fps)
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="oculens-hand")
+        self._future: Optional[Future[List[HandObservation]]] = None
+        self._cached: List[HandObservation] = []
+        self._last_submit_timestamp = -1.0
+        self._lock = threading.Lock()
+
+    def detect(self, frame: np.ndarray, timestamp: float = 0.0) -> List[HandObservation]:
+        with self._lock:
+            if self._future is not None and self._future.done():
+                try:
+                    self._cached = self._future.result()
+                except Exception as exc:
+                    logger.warning(f"Asynchronous hand detection failed: {exc}")
+                    self._cached = []
+                self._future = None
+
+            can_submit = (
+                self._future is None
+                and frame is not None
+                and frame.size > 0
+                and (
+                    self._last_submit_timestamp < 0.0
+                    or timestamp - self._last_submit_timestamp >= self.min_submit_interval
+                )
+            )
+            if can_submit:
+                self._last_submit_timestamp = timestamp
+                self._future = self._executor.submit(self.detector.detect, frame.copy(), timestamp)
+
+            return list(self._cached)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._cached = []
+            self._last_submit_timestamp = -1.0
+            if self._future is not None and self._future.done():
+                self._future = None
+            if self._future is None and hasattr(self.detector, "reset"):
+                self.detector.reset()
 
 
 class MediaPipeHandDetector(BaseHandDetector):
@@ -133,8 +182,10 @@ class MediaPipeHandDetector(BaseHandDetector):
         orig_h, orig_w = frame.shape[:2]
 
         try:
-            # 1. Downscale frame for fast palm detection (max 640px)
-            max_dim = 640
+            # Run both palm and landmark inference on a compact image. The
+            # returned coordinates are normalized, so accuracy is retained
+            # without repeatedly processing the full 720p camera frame.
+            max_dim = 512
             scale_factor = 1.0
             if max(orig_w, orig_h) > max_dim:
                 scale_factor = max_dim / float(max(orig_w, orig_h))
@@ -156,15 +207,10 @@ class MediaPipeHandDetector(BaseHandDetector):
 
             observations: List[HandObservation] = []
 
+            proc_h, proc_w = proc_frame.shape[:2]
             for palm_data in palms:
-                # Rescale palm coordinates back to original frame scale
-                palm_rescaled = palm_data.copy()
-                if scale_factor != 1.0:
-                    # Bbox [0:4] and 7 landmarks [4:18] are in pixel coordinates
-                    palm_rescaled[:18] = palm_rescaled[:18] / scale_factor
-
-                # 3. Hand Pose Landmark estimation
-                pose_res = self._hand_pose.infer(frame, palm_rescaled)
+                # 3. Hand Pose Landmark estimation on the same compact frame.
+                pose_res = self._hand_pose.infer(proc_frame, palm_data)
                 if pose_res is None:
                     continue
 
@@ -186,9 +232,9 @@ class MediaPipeHandDetector(BaseHandDetector):
                 # 4. Normalize landmarks to [0.0, 1.0] and apply temporal smoothing
                 raw_pts = []
                 for pt in screen_landmarks_raw:
-                    norm_x = np.clip(float(pt[0]) / orig_w, 0.0, 1.0)
-                    norm_y = np.clip(float(pt[1]) / orig_h, 0.0, 1.0)
-                    norm_z = float(pt[2]) / orig_w  # Relative depth normalized
+                    norm_x = np.clip(float(pt[0]) / proc_w, 0.0, 1.0)
+                    norm_y = np.clip(float(pt[1]) / proc_h, 0.0, 1.0)
+                    norm_z = float(pt[2]) / proc_w  # Relative depth normalized
                     raw_pts.append((norm_x, norm_y, norm_z))
 
                 # Smooth landmarks

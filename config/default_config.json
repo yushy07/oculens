@@ -16,7 +16,7 @@
     "process_height": 480
   },
   "effects": {
-    "active_effect": "Color Map",
+    "active_effect": "Portal Thermal",
     "parameters": {
       "Edge": {
         "threshold2": 239,
@@ -24,6 +24,9 @@
       },
       "Signature Effect": {
         "motion_sensitivity": 0.9
+      },
+      "Particle Portal": {
+        "zoom_factor": 1.1
       }
     }
   },

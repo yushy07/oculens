@@ -31,11 +31,13 @@ def qapp():
     return app
 
 
-def test_application_controller(qapp):
+def test_application_controller(qapp, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     ctrl = ApplicationController()
     assert ctrl.runtime_state is not None
     assert len(ctrl.get_available_effects()) >= 12
-    assert ctrl.active_effect_name == "Original"
+    # Startup restores the effect persisted in the loaded configuration.
+    assert ctrl.active_effect_name == ctrl.config.effects.active_effect
 
     # Effect switching
     assert ctrl.set_active_effect("Signature") is True
@@ -200,7 +202,8 @@ def test_settings_dialog(qapp):
     assert fps == 60
 
 
-def test_main_window_full_workflow(qapp):
+def test_main_window_full_workflow(qapp, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     ctrl = ApplicationController()
     win = MainWindow(controller=ctrl)
     win.show()

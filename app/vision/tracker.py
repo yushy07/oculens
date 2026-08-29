@@ -14,6 +14,7 @@ import numpy as np
 
 from app.core.state import TrackingState
 from app.vision.detector import DetectionResult
+from app.vision.face_mesh import build_face_mesh
 from app.vision.scene import TargetState
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ class TargetTracker:
         self._smoothed_center: Optional[Tuple[float, float]] = None               # (cx, cy)
         self._confidence: float = 0.0
         self._rotation_deg: float = 0.0
+        self._smoothed_landmarks: Tuple[Tuple[float, float], ...] = ()
 
         # Timing
         self._last_detection_timestamp: float = 0.0
@@ -59,6 +61,7 @@ class TargetTracker:
         self._smoothed_center = None
         self._confidence = 0.0
         self._rotation_deg = 0.0
+        self._smoothed_landmarks = ()
         self._last_detection_timestamp = 0.0
         self._last_update_timestamp = 0.0
 
@@ -88,6 +91,7 @@ class TargetTracker:
                 self._smoothed_bounds = (float(raw_x), float(raw_y), float(raw_w), float(raw_h))
                 self._smoothed_center = (float(raw_cx), float(raw_cy))
                 self._confidence = detection.confidence
+                self._smoothed_landmarks = tuple(detection.face_landmarks)
             else:
                 # Continuous tracking with decoupled center and size EMA smoothing
                 self._state = TrackingState.TRACKING
@@ -118,6 +122,19 @@ class TargetTracker:
                 self._smoothed_bounds = (new_x, new_y, new_w, new_h)
                 self._smoothed_center = (new_cx, new_cy)
                 self._confidence = 0.7 * detection.confidence + 0.3 * self._confidence
+
+                if detection.face_landmarks:
+                    if len(self._smoothed_landmarks) == len(detection.face_landmarks):
+                        landmark_alpha = min(0.78, max(0.48, alpha_pos))
+                        self._smoothed_landmarks = tuple(
+                            (
+                                previous[0] + landmark_alpha * (current[0] - previous[0]),
+                                previous[1] + landmark_alpha * (current[1] - previous[1]),
+                            )
+                            for previous, current in zip(self._smoothed_landmarks, detection.face_landmarks)
+                        )
+                    else:
+                        self._smoothed_landmarks = tuple(detection.face_landmarks)
 
             self._rotation_deg = detection.rotation_deg
 
@@ -159,6 +176,14 @@ class TargetTracker:
         ncy = float(np.clip(scy / fh, 0.0, 1.0))
 
         time_since_det = max(0.0, timestamp - self._last_detection_timestamp)
+        integer_landmarks = tuple(
+            (int(round(point_x)), int(round(point_y)))
+            for point_x, point_y in self._smoothed_landmarks
+        )
+        mesh_points, mesh_polygons = build_face_mesh(
+            self._smoothed_bounds,
+            self._smoothed_landmarks,
+        )
 
         return TargetState(
             id=self._target_id,
@@ -172,4 +197,7 @@ class TargetTracker:
             tracking_state=self._state,
             rotation_deg=self._rotation_deg,
             time_since_detection=time_since_det,
+            face_landmarks=integer_landmarks,
+            face_mesh_points=mesh_points,
+            face_mesh_polygons=mesh_polygons,
         )

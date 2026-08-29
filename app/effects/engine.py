@@ -36,6 +36,7 @@ from app.effects.portal_effects import (
 )
 from app.effects.region_effect import RegionEffect
 from app.effects.signature_effect import SignatureEffect
+from app.effects.showcase_filters import build_showcase_effects
 from app.vision.scene import SceneState, TargetState
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,10 @@ class EffectEngine:
         # Register Phase 10 Spatial Interaction Lab Experiments
         self.register_effect(DualPortalEffect())
         self.register_effect(SpatialLabEffect())
+
+        # Camera-first showcase filters (kept together in carousel order).
+        for effect in build_showcase_effects():
+            self.register_effect(effect)
 
     @property
     def quality_level(self) -> str:
@@ -202,4 +207,3 @@ class EffectEngine:
         except Exception as e:
             logger.exception(f"Exception processing effect '{effect.name}': {e}")
             return FrameResult(image=frame, metadata={"error": str(e)})
-

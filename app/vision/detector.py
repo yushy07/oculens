@@ -9,6 +9,9 @@ from __future__ import annotations
 import abc
 import logging
 import math
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Tuple
@@ -27,6 +30,7 @@ class DetectionResult:
     center: Tuple[int, int]            # (cx, cy) in original frame pixels
     confidence: float                  # 0.0 to 1.0
     rotation_deg: float = 0.0
+    face_landmarks: Tuple[Tuple[float, float], ...] = ()
 
 
 class BaseDetector(abc.ABC):
@@ -43,6 +47,51 @@ class BaseDetector(abc.ABC):
         Returns DetectionResult if target is found, otherwise None.
         """
         pass
+
+
+class AsyncDetector(BaseDetector):
+    """Non-blocking latest-result wrapper for CPU-heavy vision detectors."""
+
+    def __init__(self, detector: BaseDetector, max_inference_fps: float = 12.0) -> None:
+        self.detector = detector
+        self.min_submit_interval = 1.0 / max(1.0, max_inference_fps)
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="oculens-face")
+        self._future: Optional[Future[Optional[DetectionResult]]] = None
+        self._cached: Optional[DetectionResult] = None
+        self._last_submit_time = -1.0
+        self._lock = threading.Lock()
+
+    def detect(
+        self,
+        frame: np.ndarray,
+        tracked_bounds: Optional[Tuple[int, int, int, int]] = None,
+    ) -> Optional[DetectionResult]:
+        now = time.perf_counter()
+        with self._lock:
+            if self._future is not None and self._future.done():
+                try:
+                    self._cached = self._future.result()
+                except Exception as exc:
+                    logger.warning(f"Asynchronous face detection failed: {exc}")
+                    self._cached = None
+                self._future = None
+
+            if (
+                self._future is None
+                and (self._last_submit_time < 0.0 or now - self._last_submit_time >= self.min_submit_interval)
+            ):
+                self._last_submit_time = now
+                self._future = self._executor.submit(
+                    self.detector.detect,
+                    frame.copy(),
+                    tracked_bounds,
+                )
+            return self._cached
+
+    def reset(self) -> None:
+        with self._lock:
+            self._cached = None
+            self._last_submit_time = -1.0
 
 
 class FaceDetector(BaseDetector):
@@ -140,12 +189,31 @@ class FaceDetector(BaseDetector):
                         orig_cx = int(orig_x + orig_w / 2.0)
                         orig_cy = int(orig_y + orig_h / 2.0)
 
+                        scale_to_original_x = fw / float(det_w)
+                        scale_to_original_y = fh / float(det_h)
+                        landmark_values = best_face[4:14]
+                        face_landmarks = tuple(
+                            (
+                                float(landmark_values[index] * scale_to_original_x),
+                                float(landmark_values[index + 1] * scale_to_original_y),
+                            )
+                            for index in range(0, min(10, len(landmark_values)), 2)
+                        )
+                        rotation_deg = 0.0
+                        if len(face_landmarks) >= 2:
+                            eye_a, eye_b = face_landmarks[0], face_landmarks[1]
+                            left_eye, right_eye = sorted((eye_a, eye_b), key=lambda point: point[0])
+                            rotation_deg = math.degrees(
+                                math.atan2(right_eye[1] - left_eye[1], right_eye[0] - left_eye[0])
+                            )
+
                         return DetectionResult(
                             target_type="face",
                             bounds=(orig_x, orig_y, orig_w, orig_h),
                             center=(orig_cx, orig_cy),
                             confidence=float(np.clip(score, 0.3, 0.99)),
-                            rotation_deg=0.0,
+                            rotation_deg=rotation_deg,
+                            face_landmarks=face_landmarks,
                         )
             except Exception as e:
                 logger.debug(f"YuNet detection exception: {e}")

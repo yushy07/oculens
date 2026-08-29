@@ -27,7 +27,9 @@ from app.core.state import (
     VisionStatus,
 )
 from app.effects.engine import EffectEngine
-from app.interaction.hand_detector import BaseHandDetector, MediaPipeHandDetector, NullHandDetector
+from app.effects.showcase_filters import SHOWCASE_EFFECT_NAMES
+from app.interaction.filter_carousel import FilterCarousel
+from app.interaction.hand_detector import AsyncHandDetector, BaseHandDetector, MediaPipeHandDetector, NullHandDetector
 from app.interaction.gestures import GestureRecognizer
 from app.interaction.intensity import InteractionIntensityCalculator
 from app.interaction.interaction_geometry import GeometrySolver
@@ -43,7 +45,7 @@ from app.rendering.renderer import Renderer
 from app.spatial.context import SpatialContext
 from app.spatial.portal import SpatialPortal
 from app.spatial.world import SpatialWorld
-from app.vision.detector import BaseDetector, FaceDetector
+from app.vision.detector import AsyncDetector, BaseDetector, FaceDetector
 from app.vision.motion import MotionAnalyzer
 from app.vision.scene import SceneState, TargetState
 from app.vision.tracker import TargetTracker
@@ -54,8 +56,9 @@ logger = logging.getLogger(__name__)
 class VisionPipeline:
     """Coordinates real-time sequential vision, interaction, spatial world, and rendering stages."""
 
-    def __init__(self, config: Optional[AppConfig] = None) -> None:
+    def __init__(self, config: Optional[AppConfig] = None, showcase_mode: bool = False) -> None:
         self.config = config if config is not None else AppConfig()
+        self.showcase_mode = showcase_mode
 
         # Pipeline components
         self.camera_manager = CameraManager(
@@ -68,7 +71,15 @@ class VisionPipeline:
             process_width=self.config.vision.process_width,
             process_height=self.config.vision.process_height,
         )
-        self.detector: BaseDetector = FaceDetector()
+        base_face_detector: BaseDetector = FaceDetector(
+            process_max_dim=480,
+            score_threshold=self.config.vision.min_confidence,
+        )
+        self.detector = (
+            AsyncDetector(base_face_detector, max_inference_fps=12.0)
+            if self.showcase_mode
+            else base_face_detector
+        )
         self.tracker = TargetTracker(
             smoothing_factor=self.config.vision.smoothing_factor,
             reacquire_timeout_sec=self.config.vision.reacquire_timeout_sec,
@@ -77,21 +88,58 @@ class VisionPipeline:
 
         # Interaction subsystem (Phases 1-8)
         try:
-            self.hand_detector: BaseHandDetector = MediaPipeHandDetector(max_hands=self.config.interaction.max_hands)
+            base_hand_detector: BaseHandDetector = MediaPipeHandDetector(max_hands=self.config.interaction.max_hands)
+            self.hand_detector = (
+                AsyncHandDetector(base_hand_detector, max_inference_fps=30.0)
+                if self.showcase_mode
+                else base_hand_detector
+            )
         except Exception as e:
             logger.warning(f"Could not load MediaPipeHandDetector, falling back to NullHandDetector: {e}")
             self.hand_detector = NullHandDetector()
 
         self.gesture_recognizer = GestureRecognizer()
-        self.geometry_solver = GeometrySolver()
+        self.geometry_solver = GeometrySolver(
+            min_distance=0.10,
+            min_width=0.22,
+            geometry_scale=1.12,
+            base_smoothing=0.22,
+            reject_below_min_distance=True,
+            adaptive_hand_height=True,
+        )
         self.portal_lifecycle = PortalLifecycleManager()
-        self.interaction_manager = InteractionManager()
+        self.interaction_manager = InteractionManager(showcase_mode=self.showcase_mode)
         self.intensity_calculator = InteractionIntensityCalculator()
 
         # Phase 10: Spatial Interaction Lab World
-        self.spatial_world = SpatialWorld(populate_default=True)
+        self.spatial_world = SpatialWorld(populate_default=not self.showcase_mode)
 
         self.effect_engine = EffectEngine()
+        self.filter_carousel = FilterCarousel(SHOWCASE_EFFECT_NAMES)
+
+        # Restore persisted selection while mapping older portal names into the
+        # new camera-first collection.
+        saved_effect_aliases = {
+            "Original Portal": "Portal Original",
+            "Grayscale": "Portal High Contrast Mono",
+            "Grayscale Portal": "Portal High Contrast Mono",
+            "Edge": "Portal Sketch",
+            "Edge Portal": "Portal Sketch",
+            "Color Map": "Portal Thermal",
+            "Color Map Portal": "Portal Thermal",
+        }
+        requested_effect = self.config.effects.active_effect
+        if self.showcase_mode:
+            requested_effect = saved_effect_aliases.get(requested_effect, requested_effect)
+            if requested_effect not in SHOWCASE_EFFECT_NAMES:
+                requested_effect = "Portal Original"
+            self.filter_carousel.set_current(requested_effect)
+            self.config.effects.active_effect = requested_effect
+        self.effect_engine.set_active_effect(requested_effect)
+        for effect_name, values in self.config.effects.parameters.items():
+            if effect_name in self.effect_engine.get_available_effects():
+                for param_name, value in values.items():
+                    self.effect_engine.set_parameter(effect_name, param_name, value)
 
         self.renderer = Renderer()
 
@@ -127,6 +175,8 @@ class VisionPipeline:
         self.camera_manager.stop()
         self.frame_manager.clear()
         self.tracker.reset()
+        if hasattr(self.detector, "reset"):
+            self.detector.reset()
         self.motion_analyzer.reset()
         if hasattr(self.hand_detector, "reset"):
             self.hand_detector.reset()
@@ -191,15 +241,25 @@ class VisionPipeline:
                 self.runtime_state.measured_fps = (len(self._timestamp_history) - 1) / dt
 
         orig_image = frame.image
+        if self.showcase_mode and custom_frame is None:
+            # Selfie-style mirroring makes the portal follow the user's hands
+            # naturally, matching the reference interaction.
+            orig_image = np.ascontiguousarray(orig_image[:, ::-1])
         fh, fw = orig_image.shape[:2]
 
         # 2. Vision Detection & Tracking Stage (Face)
         t_det_start = time.perf_counter()
         detection = None
-        should_detect = (
-            (self._frame_count % max(1, self.config.vision.detection_interval) == 0)
-            or self.tracker.current_state in (TrackingState.NO_TARGET, TrackingState.LOST, TrackingState.UNCERTAIN)
-        )
+        detection_interval = max(1, self.config.vision.detection_interval)
+        if self.showcase_mode:
+            # Async wrapper self-throttles; polling every display frame lets a
+            # completed result reach the tracker immediately without blocking.
+            should_detect = True
+        else:
+            should_detect = (
+                self._frame_count % detection_interval == 0
+                or self.tracker.current_state in (TrackingState.NO_TARGET, TrackingState.LOST, TrackingState.UNCERTAIN)
+            )
 
         if should_detect:
             # Run detection on downscaled view with single-target temporal association
@@ -230,6 +290,14 @@ class VisionPipeline:
             # Gesture Recognition
             t_gest_start = time.perf_counter()
             gesture_data = self.gesture_recognizer.update(hand_observations, now)
+
+            carousel_action = self.filter_carousel.update(
+                gesture_data.pinch_started_hands,
+                now,
+            ) if self.showcase_mode else None
+            if carousel_action is not None:
+                self.effect_engine.set_active_effect(carousel_action.effect_name)
+                self.config.effects.active_effect = carousel_action.effect_name
 
             # Sync active effect parameters to Spatial Controls
             active_effect_inst = self.effect_engine.get_active_effect()
@@ -272,7 +340,7 @@ class VisionPipeline:
             two_hand_state = self.interaction_manager.two_hand_state
 
             # Virtual Geometry Solver (Phase 3 & Phase 8 Two-Hand Transform)
-            two_hand_tf = two_hand_state.transform if two_hand_state is not None else None
+            two_hand_tf = None if self.showcase_mode else (two_hand_state.transform if two_hand_state is not None else None)
             interaction_geometry = self.geometry_solver.solve(
                 hand_observations,
                 now,
@@ -486,7 +554,9 @@ class VisionPipeline:
             portal_state=portal_state,
             interaction_context=interaction_context,
             measured_fps=self.runtime_state.measured_fps,
-            spatial_world=self.spatial_world,
+            spatial_world=None if self.showcase_mode else self.spatial_world,
+            showcase_effect_name=self.effect_engine.active_effect_name if self.showcase_mode else None,
+            showcase_message=self.filter_carousel.message(now) if self.showcase_mode else None,
         )
         t_rnd_end = time.perf_counter()
         self.stage_timings.render_ms = (t_rnd_end - t_rnd_start) * 1000.0
@@ -496,4 +566,3 @@ class VisionPipeline:
         self.runtime_state.timings = self.stage_timings
 
         return rendered
-

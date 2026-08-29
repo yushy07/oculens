@@ -65,9 +65,11 @@ class InteractionManager:
         self,
         cooldown_sec: float = 0.30,
         hand_loss_dismiss_timeout: float = 0.8,
+        showcase_mode: bool = False,
     ) -> None:
         self.cooldown_sec = cooldown_sec
         self.hand_loss_dismiss_timeout = hand_loss_dismiss_timeout
+        self.showcase_mode = showcase_mode
 
         self.virtual_menu = VirtualMenu()
         self.spatial_panel = SpatialPanel()
@@ -189,6 +191,17 @@ class InteractionManager:
                 events.append(InteractionEvent(event_type="TWO_HAND_LOST", timestamp=timestamp))
 
         self._last_two_hand_status = two_hand_state.status
+
+        if self.showcase_mode:
+            if hands and len(hands[0].landmarks.points) > 8:
+                tip = hands[0].landmarks.points[8]
+                self._pointer_position = (tip.x, tip.y)
+                self._interaction_stage = InteractionStage.READY
+            else:
+                self._pointer_position = None
+                self._interaction_stage = InteractionStage.IDLE
+            self._owner = InteractionOwner.PORTAL if len(hands) >= 2 else InteractionOwner.NONE
+            return None, events
 
         # 1. Check hand presence
         if not hands:
@@ -422,5 +435,4 @@ class InteractionManager:
         self.spatial_panel.update(timestamp)
 
         return selected_effect, events
-
 

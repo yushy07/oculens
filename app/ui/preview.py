@@ -80,7 +80,7 @@ class CameraCanvas(QWidget):
             else:
                 painter.setPen(QColor(130, 145, 160))
 
-            font = QFont("Segoe UI", 11)
+            font = QFont("Arial", 11)
             font.setBold(self._is_error)
             painter.setFont(font)
 

@@ -28,6 +28,9 @@ class TargetState:
     direction_deg: float = 0.0                          # 0.0 - 360.0 degrees
     rotation_deg: float = 0.0                           # Approximate orientation angle
     time_since_detection: float = 0.0                   # Seconds since last positive detector hit
+    face_landmarks: Tuple[Tuple[int, int], ...] = ()
+    face_mesh_points: Tuple[Tuple[int, int], ...] = ()
+    face_mesh_polygons: Tuple[Tuple[int, int, int], ...] = ()
 
 
 @dataclass

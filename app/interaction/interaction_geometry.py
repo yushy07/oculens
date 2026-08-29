@@ -172,6 +172,8 @@ class GeometrySolver:
         min_width: float = 0.08,
         max_width: float = 0.95,
         base_smoothing: float = 0.35,
+        reject_below_min_distance: bool = False,
+        adaptive_hand_height: bool = False,
     ) -> None:
         self.geometry_scale = geometry_scale
         self.aspect_ratio = aspect_ratio
@@ -180,6 +182,8 @@ class GeometrySolver:
         self.min_width = min_width
         self.max_width = max_width
         self.base_smoothing = base_smoothing
+        self.reject_below_min_distance = reject_below_min_distance
+        self.adaptive_hand_height = adaptive_hand_height
 
         # Temporal filter states
         self._smoothed_center: Optional[Tuple[float, float]] = None
@@ -221,20 +225,14 @@ class GeometrySolver:
         if len(hand_tips) < 2:
             return None
 
-        # Determine Left vs Right anchor
-        h1_side, h1_pt = hand_tips[0]
-        h2_side, h2_pt = hand_tips[1]
-
-        if h1_side == "Left" and h2_side == "Right":
+        # Screen-space ordering prevents a 180-degree portal rotation when
+        # camera mirroring changes the model's handedness interpretation.
+        _, h1_pt = hand_tips[0]
+        _, h2_pt = hand_tips[1]
+        if h1_pt[0] <= h2_pt[0]:
             left_pt, right_pt = h1_pt, h2_pt
-        elif h1_side == "Right" and h2_side == "Left":
-            left_pt, right_pt = h2_pt, h1_pt
         else:
-            # Sort by horizontal coordinate (left-most x is Left anchor)
-            if h1_pt[0] <= h2_pt[0]:
-                left_pt, right_pt = h1_pt, h2_pt
-            else:
-                left_pt, right_pt = h2_pt, h1_pt
+            left_pt, right_pt = h2_pt, h1_pt
 
         return (left_pt, right_pt)
 
@@ -296,11 +294,47 @@ class GeometrySolver:
         # 1. Calculate raw geometric properties
         raw_center = midpoint(p_left, p_right)
         raw_distance = distance_between_points(p_left, p_right)
+        adaptive_height = None
+        if self.adaptive_hand_height:
+            framed_hands = []
+            for hand in hands[:2]:
+                points = hand.landmarks.points
+                if len(points) > 8:
+                    index_tip = (points[8].x, points[8].y)
+                    thumb_tip = (points[4].x, points[4].y)
+                    hand_center = midpoint(index_tip, thumb_tip)
+                    framed_hands.append((hand_center[0], hand_center, distance_between_points(index_tip, thumb_tip)))
+            if len(framed_hands) == 2:
+                framed_hands.sort(key=lambda item: item[0])
+                left_center = framed_hands[0][1]
+                right_center = framed_hands[1][1]
+                raw_center = midpoint(left_center, right_center)
+                raw_distance = distance_between_points(left_center, right_center)
+                adaptive_height = (framed_hands[0][2] + framed_hands[1][2]) * 0.575
+        if self.reject_below_min_distance and raw_distance < self.min_distance:
+            return InteractionGeometry(
+                center=raw_center,
+                width=raw_distance,
+                height=raw_distance * self.aspect_ratio,
+                rotation_deg=angle_between_points(p_left, p_right),
+                scale=0.0,
+                aspect_ratio=self.aspect_ratio,
+                quad=create_virtual_quad(raw_center, raw_distance, raw_distance * self.aspect_ratio),
+                valid=False,
+                timestamp=timestamp,
+                left_anchor=p_left,
+                right_anchor=p_right,
+                stability=0.0,
+            )
         clamped_distance = max(self.min_distance, min(self.max_distance, raw_distance))
 
         raw_rotation = angle_between_points(p_left, p_right)
         raw_width = max(self.min_width, min(self.max_width, clamped_distance * self.geometry_scale))
-        raw_height = raw_width * self.aspect_ratio
+        if adaptive_height is None:
+            raw_height = raw_width * self.aspect_ratio
+        else:
+            raw_height = max(raw_width * 0.52, min(raw_width * 0.92, adaptive_height))
+        active_aspect_ratio = raw_height / max(raw_width, 1e-6)
         raw_scale = clamped_distance / 0.35  # Normalized scale reference
 
         # 2. Velocity-adaptive temporal smoothing
@@ -323,7 +357,10 @@ class GeometrySolver:
             smoothed_center = (cx, cy)
 
             smoothed_width = self._smoothed_width + adaptive_alpha * (raw_width - self._smoothed_width)
-            smoothed_height = smoothed_width * self.aspect_ratio
+            if self.adaptive_hand_height:
+                smoothed_height = self._smoothed_height + adaptive_alpha * (raw_height - self._smoothed_height)
+            else:
+                smoothed_height = smoothed_width * self.aspect_ratio
             smoothed_scale = self._smoothed_scale + adaptive_alpha * (raw_scale - self._smoothed_scale)
             smoothed_rotation = self._smooth_angle(self._smoothed_rotation, raw_rotation, adaptive_alpha)
 
@@ -359,7 +396,7 @@ class GeometrySolver:
             height=smoothed_height,
             rotation_deg=smoothed_rotation,
             scale=smoothed_scale,
-            aspect_ratio=self.aspect_ratio,
+            aspect_ratio=smoothed_height / max(smoothed_width, 1e-6),
             quad=quad,
             valid=True,
             timestamp=timestamp,

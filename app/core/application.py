@@ -25,7 +25,10 @@ class ApplicationController:
     def __init__(self, config_path: Optional[str | Path] = None) -> None:
         self.config_path = Path(config_path) if config_path else Path("config/default_config.json")
         self.config = AppConfig.load(self.config_path) if self.config_path.exists() else AppConfig()
-        self.pipeline = VisionPipeline(config=self.config)
+        self.pipeline = VisionPipeline(
+            config=self.config,
+            showcase_mode=config_path is not None,
+        )
 
     @property
     def runtime_state(self) -> RuntimeState:
